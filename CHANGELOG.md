@@ -6,6 +6,13 @@ All notable changes to v-phone are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Save a caller straight from Recents.** A call from a number that is not in your contacts
+  gets an add button in Recents, which opens the new contact form with the number already filled
+  in. A tap on the row still calls back, and once the contact is saved the call shows its name.
+  ([#33](https://github.com/laforetbrut/v-phone-fivem/issues/33))
+
 ### Fixed
 
 - **`ImportPhone` writes a backup whole or not at all.** Column names came from the backup's own
@@ -16,6 +23,13 @@ All notable changes to v-phone are documented here.
   deletes and inserts run in one transaction. An export also goes back in as it came out: the
   dates oxmysql reads back as milliseconds are written as dates again, where they used to make
   every note and mail address fail to import. Reported by a server that runs v-phone.
+
+### Ajouts
+
+- **Enregistrer un appelant depuis Récents.** Un appel d'un numéro qui n'est pas dans vos
+  contacts a un bouton d'ajout dans Récents, qui ouvre la fiche de nouveau contact avec le numéro
+  déjà rempli. Un appui sur la ligne rappelle toujours, et une fois le contact enregistré
+  l'appel affiche son nom. ([#33](https://github.com/laforetbrut/v-phone-fivem/issues/33))
 
 ### Correctifs
 

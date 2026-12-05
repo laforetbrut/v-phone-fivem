@@ -118,6 +118,18 @@ const MUSIC_FIXTURE = `
   });
 `;
 
+// A missed call from a number nobody saved, answered above the fixture's own calls. Handed out by
+// wrapping the preview's answer, so a shot puts the hook back as `answer` when it is done.
+const UNSAVED_CALL = `
+  const answer = window.__VPHONE_PREVIEW_POST__;
+  window.__VPHONE_PREVIEW_POST__ = (name, payload) => {
+    const r = answer(name, payload);
+    if (name !== 'calls') return r;
+    return Object.assign({}, r, { calls: [{ id: 31, number: '555-0173', direction: 'in',
+      answered: 0, at: '2026-07-25 21:20' }].concat(r.calls || []) });
+  };
+`;
+
 const SHOTS = [
   {
     name: 'marketplace-feed', file: '47-vinemarket-feed.png',
@@ -2525,6 +2537,56 @@ const SHOTS = [
       const kept = widgetIds();
       if (kept.length !== 3 || kept.indexOf('bank') !== -1) {
         throw new Error('over-full strip kept ' + JSON.stringify(kept));
+      }`,
+  },
+  {
+    // Recents with a missed call from a number nobody saved, above two from contacts. Only that
+    // one is offered to the phone book: the two that already have a name are not.
+    name: 'recents-add', file: 'zz-recents-add.png', scratch: true, assert: true,
+    script: `${SETUP}${UNSAVED_CALL}
+      try {
+        phoneTab = 'recents';
+        await open('phone', 1100);
+        const rows = [...document.querySelectorAll('#recents .row')];
+        if (rows.length < 3) throw new Error('Recents drew ' + rows.length + ' calls');
+        if (!rows[0].querySelector('.raddc')) throw new Error('the unsaved number has no add button');
+        if (rows.slice(1).some((r) => r.querySelector('.raddc'))) {
+          throw new Error('a number already in the phone book is offered again');
+        }
+      } finally {
+        window.__VPHONE_PREVIEW_POST__ = answer;
+      }`,
+  },
+  {
+    // The button opens the new-contact form on that number without ringing it back, and once the
+    // contact is saved the call has a name and no button.
+    name: 'recents-saved', file: 'zz-recents-saved.png', scratch: true, assert: true,
+    script: `${SETUP}${UNSAVED_CALL}
+      const ring = placeCall;
+      let rang = '';
+      placeCall = (n) => { rang = n; };
+      try {
+        phoneTab = 'recents';
+        await open('phone', 1100);
+        document.querySelector('#recents .raddc').click();
+        await new Promise((r) => setTimeout(r, 700));
+        if (rang) throw new Error('the tap also rang ' + rang + ' back');
+        const num = document.getElementById('cnum');
+        if (!num || num.value !== '555-0173') {
+          throw new Error('the form opened on ' + (num ? '"' + num.value + '"' : 'nothing'));
+        }
+        document.getElementById('cname').value = 'Lena Price';
+        document.getElementById('csave').click();
+        await new Promise((r) => setTimeout(r, 1200));
+        const first = document.querySelector('#recents .row');
+        if (!first || first.querySelector('.raddc') || !first.textContent.includes('Lena Price')) {
+          throw new Error('Recents did not draw the saved name');
+        }
+      } finally {
+        placeCall = ring;
+        window.__VPHONE_PREVIEW_POST__ = answer;
+        const saved = (state.contacts || []).find((c) => c.number === '555-0173');
+        if (saved) answer('contactDelete', { id: saved.id });
       }`,
   },
 ];

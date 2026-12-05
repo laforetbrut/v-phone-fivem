@@ -293,6 +293,7 @@ local T = {
     ['ph.gar_open']    = 'Ouvert',
     ['ph.gar_closed']  = 'Fermé',
     ['ph.new_contact']  = 'Nouveau contact',
+    ['ph.add_contact']  = 'Ajouter aux contacts',
 
     -- ── Appels ──
     ['ph.incoming']     = 'Appel entrant',

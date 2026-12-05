@@ -3601,17 +3601,29 @@ RENDER.phone = () => {
         const missed = c.direction === 'in' && !Number(c.answered);
         const dir = missed ? 'missed' : c.direction;
         const name = c.number ? nameOfNumber(c.number) : L('ph.unknown');
+        // A number nobody has saved gets a way into the phone book, in place of the number
+        // repeated beside a title that is already that number.
+        const unsaved = !!c.number && !(state.contacts || []).some((x) => x.number === c.number);
         return UI.row({
           icon: dir === 'out' ? 'callout' : (missed ? 'callmissed' : 'callin'),
           tint: missed ? '#FF453A' : '#34C759',
           title: name,
           subtitle: (L('ph.call_' + dir) + '  ') + shortWhen(c.at),
-          value: maskNum(c.number), chevron: true,
+          value: unsaved ? undefined : maskNum(c.number), chevron: !unsaved,
           data: { n: c.number || '', cid: c.id || '' },
+          accessory: unsaved
+            ? '<button class="raddc" type="button" data-add="' + esc(c.number) + '" aria-label="' +
+              esc(L('ph.add_contact')) + '">' + svg('addcontact') + '</button>'
+            : '',
         });
       }));
       qrows('recents', '.row', (el) => el.addEventListener('click', () => {
         if (el.dataset.n) placeCall(el.dataset.n);
+      }));
+      // Its own tap: the row it sits in rings the number back.
+      qrows('recents', '.raddc', (b) => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        contactSheet({ number: b.dataset.add });
       }));
       byId('callsclear').addEventListener('click', () => {
         confirmSheet(L('ph.calls_clear_ask'), L('ph.calls_clear'), async () => {
@@ -3625,7 +3637,8 @@ RENDER.phone = () => {
       qrows('recents', '.row', (el) => {
         let timer = null;
         const cancel = () => { clearTimeout(timer); timer = null; };
-        el.addEventListener('pointerdown', () => {
+        el.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('.raddc')) return;
           timer = setTimeout(() => {
             timer = null;
             const id = el.dataset.cid;
@@ -6983,7 +6996,12 @@ function contactSheet(c) {
           favourite: fav ? 1 : 0 };
         const res = await post('contactSave', payload);
         if (res && res.ok) {
-          if (closeSheet(false, epoch)) { await refresh(); RENDER.contacts(); }
+          // Whichever app opened the form draws again: Contacts for its list, Phone for the
+          // recent call that has just been given a name.
+          if (closeSheet(false, epoch)) {
+            await refresh();
+            if (openApp && RENDER[openApp.id]) RENDER[openApp.id]();
+          }
         } else toast(L('ph.err_' + ((res && res.error) || 'x')));
       });
       if (isNew) return;

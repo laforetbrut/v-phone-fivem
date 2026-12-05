@@ -9547,6 +9547,23 @@ body.inframe.dark {
   background: rgba(120, 120, 128, .42);
 }
 
+/* Recents: save a caller who is not in the phone book yet. A button beside the row rather than
+   the row itself, because a tap on the row rings the number back. */
+.raddc {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--app-tint);
+  background: var(--app-fill);
+  transition: transform .12s ease;
+}
+.raddc svg { width: 19px; height: 19px; }
+.raddc:active { transform: scale(.92); }
+
 /* ── Message bubbles ───────────────────────────────────────────
    The received bubble is the grey every screenshot of Messages is recognised by.
    It was glass, which made it the one bubble in the thread whose colour depended
