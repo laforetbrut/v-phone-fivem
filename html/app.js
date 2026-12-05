@@ -22784,6 +22784,7 @@ const SOUND_FILES = {
   alert: { ping: 1, pop: 1, tick: 1, note: 1, breeze: 1, hush: 1, soften: 1 },
   ui: { unlock: 1, lock: 1, success: 1, error: 1, shutter: 1, boothkey: 1, boothkeyback: 1,
         alert911: 1 },
+  call: { ringback: 1 },
 };
 let soundsOff = false;   // set once a file has failed, so we stop asking every ring
 
@@ -23026,6 +23027,86 @@ setInterval(() => {
   if (call && call.state === 'in' && !(state.prefs || {}).dnd) return;
   stopTone();
 }, 2000);
+
+// ── The ringback ───────────────────────────────────────────────
+// What a caller hears while the other end rings: one two-second burst of 440 and 480 Hz every six
+// seconds, from the handset or the payphone, until the call is answered, refused or fails.
+//
+// Its own handle rather than the ring's. The ring's is stopped by everything that touches a tone -
+// a preview in Settings, an incoming call - and sharing it would let a preview silence a call in
+// progress, or a ringback cut off the ring of a call coming in.
+const RINGBACK_EVERY = 6000;
+let ringbackEl = null;
+let ringbackGain = null;   // the synthesised burst, when the file is not there to play
+let ringbackTimer = null;
+
+/// The two notes held for two seconds. A line tone is held, not struck, so `note()` and its decay
+/// do not fit it.
+function ringbackSynth(vol) {
+  const ac = audio(); if (!ac) return;
+  const now = ac.currentTime;
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0, now);
+  g.gain.linearRampToValueAtTime(0.1 * vol, now + 0.03);
+  g.gain.setValueAtTime(0.1 * vol, now + 1.97);
+  g.gain.linearRampToValueAtTime(0, now + 2);
+  g.connect(ac.destination);
+  [440, 480].forEach((f) => {
+    const o = ac.createOscillator();
+    o.frequency.value = f;
+    o.connect(g);
+    o.start(now);
+    o.stop(now + 2.02);
+  });
+  ringbackGain = g;
+}
+
+/// `share` is the operator's part of the player's phone volume, carried on the call by the
+/// client. Called from every repaint of a call still ringing out, so it does nothing when it is
+/// already playing.
+function playRingback(share) {
+  if (ringbackTimer) return;
+  const p = state.prefs || {};
+  const vol = (p.ringVolume ?? 0.7) * (share == null ? 0.5 : Number(share) || 0);
+  if (vol <= 0) return;
+  const once = () => {
+    const src = soundUrl('call', 'ringback');
+    if (src) {
+      try {
+        const el = new Audio(src);
+        el.volume = Math.max(0, Math.min(1, vol));
+        el.addEventListener('error', () => {
+          soundsOff = true;
+          if (ringbackEl === el) ringbackSynth(vol);
+        }, { once: true });
+        el.play().catch(() => {});
+        ringbackEl = el;
+        return;
+      } catch { /* the oscillators below */ }
+    }
+    ringbackSynth(vol);
+  };
+  once();
+  ringbackTimer = setInterval(once, RINGBACK_EVERY);
+}
+
+function stopRingback() {
+  clearInterval(ringbackTimer); ringbackTimer = null;
+  if (ringbackEl) { try { ringbackEl.pause(); } catch { /* already gone */ } ringbackEl = null; }
+  if (ringbackGain) { try { ringbackGain.disconnect(); } catch { /* already gone */ } ringbackGain = null; }
+}
+
+/// Ring back for whichever surface has a call ringing out, and be silent otherwise. The payphone
+/// counts only while its panel is up: closed, it no longer hears how the call went, and a tone
+/// that cannot learn the call was answered is a tone that never stops.
+function syncRingback() {
+  const out = (call && call.state === 'out') ? call
+    : (boothState && boothCall && boothCall.state === 'out') ? boothCall : null;
+  if (out) playRingback(out.ringback); else stopRingback();
+}
+// The same insurance as the ring's: every path that ends a call already gets here, and this is
+// what stops the tone on one nobody has found yet.
+setInterval(syncRingback, 2000);
 
 // Everything that is not a call: a message, a mail, a notification.
 function playAlert(app) {
@@ -23962,6 +24043,7 @@ function renderCall() {
   const ui = byId('callui');
   // The page owns the ringing: it is the only side that can play a player's own MP3.
   if (call && call.state === 'in') playRingtone(); else stopRingtone();
+  syncRingback();
   if (!call) {
     ui.classList.remove('on');
     byId('screen').classList.remove('callaside');
@@ -26134,6 +26216,7 @@ function boothClock(seconds) {
 function boothOpen(data, call) {
   boothState = data || {};
   boothCall = call || null;
+  syncRingback();
   boothDialled = '';
   byId('boothbrand').textContent = boothState.brand || 'Badger';
   byId('boothname').textContent = L('ph.booth_title');
@@ -26146,6 +26229,7 @@ function boothClose() {
   byId('boothbody').innerHTML = '';
   boothState = null;
   boothDialled = '';
+  syncRingback();
   fpost('boothClose', {});
 }
 
@@ -26166,6 +26250,7 @@ function boothCredit(payload) {
 /** The call state changed. Redraw rather than patch: the panel has two whole faces. */
 function boothSetCall(call, reason) {
   boothCall = call || null;
+  syncRingback();
   if (!boothState) return;
   if (!call && reason && reason !== 'hangup') {
     boothState.notice = L('ph.call_' + reason);

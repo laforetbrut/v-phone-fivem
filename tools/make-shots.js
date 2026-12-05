@@ -2589,6 +2589,36 @@ const SHOTS = [
         if (saved) answer('contactDelete', { id: saved.id });
       }`,
   },
+  {
+    // The ringback starts with a call ringing out and stops however that call ends: answered,
+    // hung up, refused. The payphone rings back too, and closing its panel stops the tone,
+    // because a closed panel no longer hears how the call went.
+    name: 'ringback', file: null, scratch: true, assert: true,
+    script: `${SETUP}
+      const send = (m) => new Promise((r) => { window.postMessage(m, '*'); setTimeout(r, 150); });
+      const out = (id, share) => ({ action: 'call',
+        call: { id, state: 'out', number: '555-0188', ringback: share } });
+      const on = () => ringbackTimer !== null;
+      try {
+        await send(out(71, 0.5));
+        if (!on()) throw new Error('a call ringing out made no ringback');
+        await send({ action: 'call', call: { id: 71, state: 'active', number: '555-0188' } });
+        if (on()) throw new Error('the ringback went on after the call was answered');
+        await send(out(72, 0.5));
+        await send({ action: 'call', call: null });
+        if (on()) throw new Error('the ringback went on after the call ended');
+        await send(out(73, 0));
+        if (on()) throw new Error('a ringback turned off in the config still played');
+        await send({ action: 'call', call: null });
+        boothOpen({ number: '311-0001', credit: 60 },
+                  { id: 74, state: 'out', number: '555-0188', ringback: 0.5 });
+        if (!on()) throw new Error('a payphone call ringing out made no ringback');
+        boothClose();
+        if (on()) throw new Error('the ringback outlived the payphone panel');
+      } finally {
+        stopRingback();
+      }`,
+  },
 ];
 
 // ══════════════════════════════════════════════════════════════

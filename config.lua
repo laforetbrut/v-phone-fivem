@@ -2013,8 +2013,8 @@ Config.Mail = {
 
 -- ── Sounds ─────────────────────────────────────────────────────
 -- Ringtones and alerts are played by the page, not by the game, so a player can point one
--- at their own MP3. The built-ins are synthesised in the browser - no audio ships with the
--- resource, and nothing is fetched unless somebody chose a link.
+-- at their own MP3. The built-ins are generated files in `sounds/`, synthesised in the browser
+-- when a file is missing, and nothing is fetched unless somebody chose a link.
 --
 -- A custom tone is a URL a client will fetch, so the hosts are an operator decision, the
 -- same rule as wallpapers and avatars.
@@ -2034,6 +2034,14 @@ Config.Sounds = {
     -- Off falls back to the oscillators, which is also what happens automatically if a
     -- file is missing. A phone always rings.
     files = true,
+
+    -- The ringback: what a caller hears while the other phone rings, until it is answered,
+    -- refused or the call fails. 440 and 480 Hz, two seconds on and four off - the North
+    -- American tone, the one a phone in Los Santos gives. On the handset and the payphone.
+    --
+    -- A share of the player's own phone volume, so the slider in Settings still turns it down.
+    -- 0 or false is silence.
+    ringback = 0.5,
 
     allowCustom = true,
     hosts = {

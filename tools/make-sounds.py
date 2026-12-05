@@ -152,6 +152,28 @@ CLICKS = {
 }
 
 
+# ── The ringback ───────────────────────────────────────────────────────────────
+# What a caller hears while the other phone rings: 440 and 480 Hz sounded together, the North
+# American ringback, which is the one a phone in Los Santos would give. One two-second burst; the
+# page plays it every six seconds, which is the cadence, so the file carries no silence.
+#
+# A line tone is HELD, not struck, so the note renderer and its decay do not fit it: this is flat
+# from end to end, dry, with raised-cosine edges so it neither clicks in nor clicks out.
+RINGBACK = {'freqs': (440, 480), 'length': 2.0, 'edge': 0.03, 'peak': 0.5}
+
+
+def render_ringback(spec):
+    total = int(spec['length'] * RATE)
+    edge = spec['edge'] * RATE
+    out = []
+    for i in range(total):
+        t = i / RATE
+        tone = sum(math.sin(2 * math.pi * f * t) for f in spec['freqs']) / len(spec['freqs'])
+        x = min(1.0, i / edge, (total - 1 - i) / edge)
+        out.append(tone * (1.0 - math.cos(math.pi * x)) * 0.5 * spec['peak'])
+    return out
+
+
 def render_click(spec):
     """One press of a chrome button, from the impact to the last of the ring."""
     length = spec['length']
@@ -340,8 +362,12 @@ def main():
         total += size
         print('%-18s %6.1f KB' % ('ui_' + name + '.wav', size / 1024))
 
+    size = write('call_ringback', render_ringback(RINGBACK))
+    total += size
+    print('%-18s %6.1f KB' % ('call_ringback.wav', size / 1024))
+
     print('%d files, %.1f KB total' % (
-        len(RINGTONES) + len(ALERTS) + len(UI) + len(EMERGENCY) + len(CLICKS), total / 1024))
+        len(RINGTONES) + len(ALERTS) + len(UI) + len(EMERGENCY) + len(CLICKS) + 1, total / 1024))
 
 
 if __name__ == '__main__':
