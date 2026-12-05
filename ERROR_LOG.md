@@ -5,6 +5,62 @@ one coming back.
 
 ---
 
+## [2026-12-06 00:40] - probe-input failed now and then on pressing one types it
+
+**Context:** Running tools/test-all.py on the Debian box.
+
+**Error:** pressing one types it failed twice in nine runs, typing 🤣 or nothing, and every time under Emulation.setCPUThrottlingRate 4.
+
+**Root cause:** The probe measured the first glyph 500 ms after emojiOpen and read the field 350 ms after the press. The panel springs up over .42s and later on a busy machine, so the press landed on a neighbour or between two glyphs. The probe's fixed Chrome profile also carried localStorage, emoji recents included, from one run to the next.
+
+**Fix:** The probe waits until the panel's computed transform is none before measuring, polls the field for the glyph, and starts each run with a fresh profile it removes at the end (run-probe.js removes its own too).
+
+**Prevention:** A probe that presses something measures it after its animation has ended, waits for the effect instead of a fixed pause, and starts from a fresh browser profile; check a timing fix under CPU throttling before trusting it.
+
+---
+
+## [2026-12-06 00:05] - The staff voice strip rendered in the browser's serif font
+
+**Context:** Capturing the new call pill, drawn outside the handset like the staff voice strip.
+
+**Error:** No message. The pill and the strip text came out in Times instead of the phone's sans-serif.
+
+**Root cause:** The phone's font is set on the handset, and body sets none; elements drawn outside the handset inherit the page default unless they set font-family themselves, as .adminview and .emergency already did.
+
+**Fix:** Gave .vbstrip and .callpill font-family: var(--fruitos-ui, system-ui, sans-serif), checked on a full-page capture.
+
+**Prevention:** Any element placed outside .device sets its own font-family; check it on a full-page capture, since shot captures are clipped to the handset.
+
+---
+
+## [2026-12-05 23:48] - make-shots.js printed ENCODE FAILED for every shot on Linux
+
+**Context:** Taking screenshots with tools/make-shots.js and posters with tools/make-previews.js on the Debian box.
+
+**Error:** ENCODE FAILED after each capture; ffmpeg run by hand on the same file worked.
+
+**Root cause:** spawnSync('ffmpeg', ..., { shell: true }) goes through /bin/sh on Linux, which reads the parentheses of the scale/pad and select filter graphs as shell syntax.
+
+**Fix:** Both tools run ffmpeg through a shell only on Windows (const SHELL = process.platform === 'win32'), where cmd finds a .cmd shim.
+
+**Prevention:** Never pass shell: true to spawn arguments that hold shell metacharacters; when a shell is needed for Windows, make it Windows-only.
+
+---
+
+## [2026-12-05 23:41] - An ExportPhone backup could not be imported back, and ImportPhone wrote column names from the data
+
+**Context:** Reviewing ImportPhone in server/api.lua after a server that runs v-phone reported two defects, and testing an export-then-import round trip.
+
+**Error:** No message from the phone. Against a strict database every note and mail address failed with an incorrect datetime value; a backup key such as x`) VALUES (1); DROP ... reached the INSERT; with replace, a failing row left the character with rows already deleted.
+
+**Root cause:** oxmysql reads TIMESTAMP columns back as epoch milliseconds and TINYINT(1) as booleans, and the import bound those values as they came; column names were the backup's own keys; DELETE and INSERT ran one by one outside any transaction.
+
+**Fix:** Columns come from information_schema at import time, keys are checked as plain identifiers before any SQL, numeric dates go in through FROM_UNIXTIME(? / 1000), and the whole restore runs in one MySQL.transaction. tools/test-import.py covers the trap, the half-way failure and the round trip.
+
+**Prevention:** Never build an SQL identifier from data: take it from the schema. Test an export/import pair by importing what the export really returns through oxmysql (dates in milliseconds, flags as booleans), and put multi-statement writes in one transaction.
+
+---
+
 ## [2026-09-23 08:42] - Release list query used a view-only JSON field
 
 **Context:** Checking existing releases before publishing 1.7.11.
