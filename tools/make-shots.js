@@ -38,6 +38,9 @@ const ROOT = path.dirname(__dirname);
 const PREVIEW = path.join(ROOT, 'preview', 'index.html');
 const OUT = path.join(ROOT, 'docs', 'images');
 const PORT = 9377;
+// ffmpeg through a shell on Windows only, where cmd is what finds an install that is a .cmd shim.
+// Anywhere else the shell is sh, which reads the filter graph's parentheses as its own syntax.
+const SHELL = process.platform === 'win32';
 
 const argv = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -2618,7 +2621,7 @@ async function main() {
   }
   const chrome = findChrome();
   if (!chrome) { console.error('no Chrome found. Set CHROME_PATH.'); process.exit(1); }
-  if (spawnSync('ffmpeg', ['-version'], { shell: true }).status !== 0) {
+  if (spawnSync('ffmpeg', ['-version'], { shell: SHELL }).status !== 0) {
     console.error('no ffmpeg on PATH.'); process.exit(1);
   }
 
@@ -2758,7 +2761,7 @@ async function main() {
         : `scale=${WIDE}:${TALL}:force_original_aspect_ratio=decrease:flags=lanczos,`
           + `pad=${WIDE}:${TALL}:(ow-iw)/2:(oh-ih)/2:color=0x0B0D12`;
       const enc = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', rawFile,
-                                       '-vf', vf, out], { shell: true });
+                                       '-vf', vf, out], { shell: SHELL });
       if (enc.status !== 0) { console.log(`  ${shot.name.padEnd(14)} ENCODE FAILED`); continue; }
       const kb = Math.round(fs.statSync(out).size / 1024);
       console.log(`  ${shot.name.padEnd(14)} ${shot.file.padEnd(28)} ${String(kb).padStart(4)} KB`);
