@@ -28,6 +28,9 @@ All notable changes to v-phone are documented here.
   deletes and inserts run in one transaction. An export also goes back in as it came out: the
   dates oxmysql reads back as milliseconds are written as dates again, where they used to make
   every note and mail address fail to import. Reported by a server that runs v-phone.
+- **The staff voice strip was set in the browser's serif font.** It sits outside the handset,
+  where nothing gave it the phone's type, so "Public announcement - live" came out in Times. It
+  uses the phone's font now, like the other overlays drawn outside the handset.
 
 ### Ajouts
 
@@ -53,6 +56,10 @@ All notable changes to v-phone are documented here.
   qu'oxmysql relit en millisecondes sont réécrites comme des dates, alors qu'elles faisaient
   échouer l'import de chaque note et de chaque adresse mail. Signalé par un serveur qui utilise
   v-phone.
+- **Le bandeau de la voix du staff s'affichait dans la police serif du navigateur.** Il est
+  dessiné hors du téléphone, où rien ne lui donnait la police du téléphone, donc « Annonce
+  publique - en direct » sortait en Times. Il utilise maintenant la police du téléphone, comme
+  les autres éléments dessinés hors du combiné.
 
 ---
 

@@ -13967,6 +13967,7 @@ body.inframe.dark .uichip.negative { color: var(--fruitos-red); }
   background: rgba(20, 20, 24, .92);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .34);
   color: #fff;
+  font-family: var(--fruitos-ui, system-ui, sans-serif);
   font-size: 13px;
   transform: translateX(-50%);
   /* The transform is doing the centring, so the entrance animates opacity only - animating
