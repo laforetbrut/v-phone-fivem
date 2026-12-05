@@ -1049,6 +1049,12 @@ Config.Cipher = {
 Config.Calls = {
     ringSeconds = 30,       -- unanswered calls give up after this
     maxMinutes  = 30,       -- hard ceiling on one call, so a forgotten call is not for ever
+
+    -- The phone put away on a call: a small pill at the bottom of the screen with who it is
+    -- with, how long it has lasted and the signal, for as long as the call goes on. Without it
+    -- a call in a pocket is invisible, and players hang up by accident or forget one is running.
+    pill = true,
+
     -- On speaker, how far the call carries to the people around you. Short: it is a
     -- phone in a hand, not a PA system.
     --

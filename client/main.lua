@@ -3545,6 +3545,7 @@ applyServerCall = function(nextCall, notifyUi)
             roster = nextCall.members,
             canAdd = nextCall.canAdd == true,
             ringback = ringbackShare(),
+            pill = (Config.Calls or {}).pill ~= false,
         }
         if call.state == 'active'
             and (not previous or previous.id ~= call.id or previous.state ~= 'active') then
@@ -3687,7 +3688,9 @@ RegisterNetEvent('v-phone:client:callOut', function(data)
              -- player's pocket. The flag rides on the call so every handler below, and the
              -- pose code, can tell the two apart.
              booth = data.booth == true,
-             ringback = ringbackShare() }
+             ringback = ringbackShare(),
+             -- Whether the page shows the call in a pill while the phone is put away.
+             pill = (Config.Calls or {}).pill ~= false }
     if call.booth then
         -- client/booth.lua draws it, and the phone stays where it is.
         TriggerEvent('v-phone:internal:boothCall', call)
@@ -3782,7 +3785,8 @@ RegisterNetEvent('v-phone:client:callActive', function(data)
              peer = tonumber(data.peer),
              peers = { tonumber(data.peer) },
              group = data.group == true,
-             members = call and call.members or nil }
+             members = call and call.members or nil,
+             pill = (Config.Calls or {}).pill ~= false }
     stopRinging()
     -- The audio is the same on a payphone: the same v-voice channel, joined the same way.
     -- Only the picture is different.

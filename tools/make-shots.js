@@ -2619,6 +2619,41 @@ const SHOTS = [
         stopRingback();
       }`,
   },
+  {
+    // The phone put away on a call: the pill is up while the call rings out and while it runs,
+    // with the contact's name and the time, and it goes when the phone opens, when the call
+    // ends, and never shows when the server has turned it off.
+    name: 'call-pill', file: null, scratch: true, assert: true,
+    script: `${SETUP}
+      const send = (m) => new Promise((r) => { window.postMessage(m, '*'); setTimeout(r, 150); });
+      const pill = document.getElementById('callpill');
+      const up = () => pill.classList.contains('on');
+      const at = (state) => ({ action: 'call',
+        call: { id: 81, state, number: '555-0188', pill: true } });
+      try {
+        await send({ action: 'close' });
+        await send(at('out'));
+        if (!up()) throw new Error('no pill for a call ringing out with the phone put away');
+        if (!pill.textContent.includes('Mara Ortiz')) {
+          throw new Error('the pill does not name the contact: ' + pill.textContent);
+        }
+        await send(at('active'));
+        await new Promise((r) => setTimeout(r, 1100));
+        if (!/\\d:\\d\\d/.test(pill.textContent)) throw new Error('no running time: ' + pill.textContent);
+        document.getElementById('device').classList.remove('hidden');
+        renderCall();
+        if (up()) throw new Error('the pill stayed with the phone open');
+        await send({ action: 'close' });
+        if (!up()) throw new Error('the pill did not come back when the phone was put away');
+        await send({ action: 'call', call: null });
+        if (up()) throw new Error('the pill outlived the call');
+        await send({ action: 'call', call: { id: 82, state: 'active', number: '555-0188', pill: false } });
+        if (up()) throw new Error('a pill turned off in the config still showed');
+      } finally {
+        await send({ action: 'call', call: null });
+        document.getElementById('device').classList.remove('hidden');
+      }`,
+  },
 ];
 
 // ══════════════════════════════════════════════════════════════

@@ -8973,6 +8973,14 @@ function applyWallpaper() {
 // over the wallpaper, which is also how FruitOS behaves: the two are different surfaces.
 // The status bar tells the truth about both. Neither number is the client's to invent:
 // the server works them out from where the player actually is.
+/// Bars of service, 0 to 4, from a power payload. Airplane and a cellular kill-switch both mean
+/// no service, whatever the tower says.
+function signalBars(p) {
+  const pr = state.prefs || {};
+  if (pr.airplane || pr.cellular === false) return 0;
+  return Math.max(0, Math.min(4, Number((p || {}).signal ?? 4)));
+}
+
 function applyPower(p) {
   if (!p) return;
   // A payload without a level (an old server, a fixture, a race at open) must fall
@@ -8987,9 +8995,7 @@ function applyPower(p) {
 
   state._power = p;
   const pr = state.prefs || {};
-  // Airplane and a cellular kill-switch both mean no service, whatever the tower says.
-  const off = pr.airplane || pr.cellular === false;
-  const bars = off ? 0 : Math.max(0, Math.min(4, Number(p.signal ?? 4)));
+  const bars = signalBars(p);
   [...byId('bars').querySelectorAll('rect')].forEach((r) =>
     r.classList.toggle('off', Number(r.dataset.b) > bars));
   // No service is worth saying in words: an icon of four empty bars reads as a glitch.
@@ -24039,6 +24045,30 @@ function fmtDuration(s) {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
+/// The pill that stands in for the island while the phone is put away on a call. Repaints itself
+/// every second while it is up, so the duration and the bars stay live without the call screen.
+let pillTimer = null;
+function paintCallPill() {
+  const host = byId('callpill');
+  const shown = !!call && call.pill !== false && (call.state === 'active' || call.state === 'out')
+    && byId('device').classList.contains('hidden');
+  host.classList.toggle('on', shown);
+  if (!shown) { clearInterval(pillTimer); pillTimer = null; host.innerHTML = ''; return; }
+  if (!pillTimer) pillTimer = setInterval(paintCallPill, 1000);
+  const name = isConference() ? L('ph.call_group')
+    : (call.number ? nameOfNumber(call.number) : L('ph.unknown'));
+  const bars = signalBars(state._power);
+  host.innerHTML =
+    '<span class="cpicon">' + svg(call.video ? 'camera' : 'phone') + '</span>' +
+    '<span class="cptext"><b>' + esc(name) + '</b><i>' +
+      esc(call.state === 'active' ? fmtDuration(Math.floor((Date.now() - callStart) / 1000))
+                                  : L('ph.calling')) +
+    '</i></span>' +
+    '<span class="cpbars">' +
+      [1, 2, 3, 4].map((b) => '<i' + (b > bars ? ' class="off"' : '') + '></i>').join('') +
+    '</span>';
+}
+
 function renderCall() {
   const ui = byId('callui');
   // The page owns the ringing: it is the only side that can play a player's own MP3.
@@ -24049,6 +24079,7 @@ function renderCall() {
     byId('screen').classList.remove('callaside');
     setIslandMode(null);
     clearInterval(callTimer); callTimer = null;
+    paintCallPill();
     return;
   }
   // Put away: the island keeps the call and the screen belongs to the phone again. The timer
@@ -24161,6 +24192,7 @@ function renderCall() {
   const ans = byId('cans');
   if (ans) ans.addEventListener('click', () => post('answer'));
   byId('chang').addEventListener('click', () => post('hangup'));
+  paintCallPill();
 }
 
 // ══ Quick settings ═════════════════════════════════════════════
@@ -25134,6 +25166,7 @@ window.addEventListener('message', (e) => {
     ccTorch = false;
     paintTorchState();
     byId('device').classList.add('hidden');
+    paintCallPill();
   } else if (d.action === 'call') {
     const was = call && call.state;
     const wasId = call && call.id;
