@@ -528,6 +528,15 @@ local data = phone:ExportPhone(citizenid)          -- a table you can store as J
 phone:ImportPhone(otherCitizenid, data, true)      -- true replaces existing rows first
 ```
 
+An import goes in whole or not at all. The backup is checked before anything is written, a key
+has to be a column its table really has, and the deletes and inserts run in one transaction, so
+a failure leaves the character exactly as it was. The answer is `true`, or `false` and a reason:
+`args`, `version` (a format this build does not know), `data` (a section that is not a list, a
+row that is not a table, a value that is not text, a number or a boolean), `column` (a key that
+is not a column of its table) or `sql` (the database refused a row, nothing changed). Without
+`replace` rows are added, so a setting or an app entry the character already has, or a mail
+address somebody holds, comes back as `sql`.
+
 ### Apps that ship with the phone
 
 Each of these is here because another resource plausibly wants to read or drive one of the
@@ -1179,6 +1188,16 @@ et boite mail voyagent ; le numero non, car un numero appartient au serveur qui 
 local data = phone:ExportPhone(citizenid)          -- une table stockable en JSON
 phone:ImportPhone(autreCitizenid, data, true)      -- true remplace les lignes existantes
 ```
+
+Un import passe en entier ou pas du tout. La sauvegarde est verifiee avant toute ecriture, une
+cle doit etre une vraie colonne de sa table, et les suppressions et insertions passent dans une
+seule transaction : un echec laisse le personnage tel qu'il etait. La reponse est `true`, ou
+`false` et une raison : `args`, `version` (un format que cette version ne connait pas), `data`
+(une section qui n'est pas une liste, une ligne qui n'est pas une table, une valeur qui n'est ni
+du texte, ni un nombre, ni un booleen), `column` (une cle qui n'est pas une colonne de sa table)
+ou `sql` (la base a refuse une ligne, rien n'a change). Sans `replace` les lignes s'ajoutent :
+un reglage ou une donnee d'app que le personnage a deja, ou une adresse mail deja prise, donne
+`sql`.
 
 ### Applications livrees avec le telephone
 

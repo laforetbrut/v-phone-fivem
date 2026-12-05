@@ -4,6 +4,34 @@ All notable changes to v-phone are documented here.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **`ImportPhone` writes a backup whole or not at all.** Column names came from the backup's own
+  keys and went into the statement as they were, and with `replace` the old rows were deleted
+  before anybody knew the new ones would fit, so a failure half way lost data. Every key now has
+  to be a column its table really has, read from the database so a column a migration adds
+  imports the day it ships; the whole backup is checked before anything is written; and the
+  deletes and inserts run in one transaction. An export also goes back in as it came out: the
+  dates oxmysql reads back as milliseconds are written as dates again, where they used to make
+  every note and mail address fail to import. Reported by a server that runs v-phone.
+
+### Correctifs
+
+- **`ImportPhone` écrit une sauvegarde en entier ou pas du tout.** Les noms de colonnes venaient
+  des clés de la sauvegarde et partaient tels quels dans la requête, et avec `replace` les
+  anciennes lignes étaient supprimées avant de savoir si les nouvelles passeraient : un échec en
+  cours de route perdait des données. Chaque clé doit maintenant être une vraie colonne de sa
+  table, lue dans la base pour que la colonne qu'ajoute une migration s'importe dès sa sortie ;
+  toute la sauvegarde est vérifiée avant la moindre écriture ; et suppressions et insertions
+  passent dans une seule transaction. Un export se réimporte aussi tel quel : les dates
+  qu'oxmysql relit en millisecondes sont réécrites comme des dates, alors qu'elles faisaient
+  échouer l'import de chaque note et de chaque adresse mail. Signalé par un serveur qui utilise
+  v-phone.
+
+---
+
 ## [1.7.27] - 2026-11-10
 
 ### Fixed
