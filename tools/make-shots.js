@@ -38,6 +38,9 @@ const ROOT = path.dirname(__dirname);
 const PREVIEW = path.join(ROOT, 'preview', 'index.html');
 const OUT = path.join(ROOT, 'docs', 'images');
 const PORT = 9377;
+// ffmpeg through a shell on Windows only, where cmd is what finds an install that is a .cmd shim.
+// Anywhere else the shell is sh, which reads the filter graph's parentheses as its own syntax.
+const SHELL = process.platform === 'win32';
 
 const argv = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -113,6 +116,18 @@ const MUSIC_FIXTURE = `
     current: Object.assign({}, TRACKS[0], { paused: false }),
     enabled: true, handoff: false, provider: 'xsound',
   });
+`;
+
+// A missed call from a number nobody saved, answered above the fixture's own calls. Handed out by
+// wrapping the preview's answer, so a shot puts the hook back as `answer` when it is done.
+const UNSAVED_CALL = `
+  const answer = window.__VPHONE_PREVIEW_POST__;
+  window.__VPHONE_PREVIEW_POST__ = (name, payload) => {
+    const r = answer(name, payload);
+    if (name !== 'calls') return r;
+    return Object.assign({}, r, { calls: [{ id: 31, number: '555-0173', direction: 'in',
+      answered: 0, at: '2026-07-25 21:20' }].concat(r.calls || []) });
+  };
 `;
 
 const SHOTS = [
@@ -2524,6 +2539,121 @@ const SHOTS = [
         throw new Error('over-full strip kept ' + JSON.stringify(kept));
       }`,
   },
+  {
+    // Recents with a missed call from a number nobody saved, above two from contacts. Only that
+    // one is offered to the phone book: the two that already have a name are not.
+    name: 'recents-add', file: 'zz-recents-add.png', scratch: true, assert: true,
+    script: `${SETUP}${UNSAVED_CALL}
+      try {
+        phoneTab = 'recents';
+        await open('phone', 1100);
+        const rows = [...document.querySelectorAll('#recents .row')];
+        if (rows.length < 3) throw new Error('Recents drew ' + rows.length + ' calls');
+        if (!rows[0].querySelector('.raddc')) throw new Error('the unsaved number has no add button');
+        if (rows.slice(1).some((r) => r.querySelector('.raddc'))) {
+          throw new Error('a number already in the phone book is offered again');
+        }
+      } finally {
+        window.__VPHONE_PREVIEW_POST__ = answer;
+      }`,
+  },
+  {
+    // The button opens the new-contact form on that number without ringing it back, and once the
+    // contact is saved the call has a name and no button.
+    name: 'recents-saved', file: 'zz-recents-saved.png', scratch: true, assert: true,
+    script: `${SETUP}${UNSAVED_CALL}
+      const ring = placeCall;
+      let rang = '';
+      placeCall = (n) => { rang = n; };
+      try {
+        phoneTab = 'recents';
+        await open('phone', 1100);
+        document.querySelector('#recents .raddc').click();
+        await new Promise((r) => setTimeout(r, 700));
+        if (rang) throw new Error('the tap also rang ' + rang + ' back');
+        const num = document.getElementById('cnum');
+        if (!num || num.value !== '555-0173') {
+          throw new Error('the form opened on ' + (num ? '"' + num.value + '"' : 'nothing'));
+        }
+        document.getElementById('cname').value = 'Lena Price';
+        document.getElementById('csave').click();
+        await new Promise((r) => setTimeout(r, 1200));
+        const first = document.querySelector('#recents .row');
+        if (!first || first.querySelector('.raddc') || !first.textContent.includes('Lena Price')) {
+          throw new Error('Recents did not draw the saved name');
+        }
+      } finally {
+        placeCall = ring;
+        window.__VPHONE_PREVIEW_POST__ = answer;
+        const saved = (state.contacts || []).find((c) => c.number === '555-0173');
+        if (saved) answer('contactDelete', { id: saved.id });
+      }`,
+  },
+  {
+    // The ringback starts with a call ringing out and stops however that call ends: answered,
+    // hung up, refused. The payphone rings back too, and closing its panel stops the tone,
+    // because a closed panel no longer hears how the call went.
+    name: 'ringback', file: null, scratch: true, assert: true,
+    script: `${SETUP}
+      const send = (m) => new Promise((r) => { window.postMessage(m, '*'); setTimeout(r, 150); });
+      const out = (id, share) => ({ action: 'call',
+        call: { id, state: 'out', number: '555-0188', ringback: share } });
+      const on = () => ringbackTimer !== null;
+      try {
+        await send(out(71, 0.5));
+        if (!on()) throw new Error('a call ringing out made no ringback');
+        await send({ action: 'call', call: { id: 71, state: 'active', number: '555-0188' } });
+        if (on()) throw new Error('the ringback went on after the call was answered');
+        await send(out(72, 0.5));
+        await send({ action: 'call', call: null });
+        if (on()) throw new Error('the ringback went on after the call ended');
+        await send(out(73, 0));
+        if (on()) throw new Error('a ringback turned off in the config still played');
+        await send({ action: 'call', call: null });
+        boothOpen({ number: '311-0001', credit: 60 },
+                  { id: 74, state: 'out', number: '555-0188', ringback: 0.5 });
+        if (!on()) throw new Error('a payphone call ringing out made no ringback');
+        boothClose();
+        if (on()) throw new Error('the ringback outlived the payphone panel');
+      } finally {
+        stopRingback();
+      }`,
+  },
+  {
+    // The phone put away on a call: the pill is up while the call rings out and while it runs,
+    // with the contact's name and the time, and it goes when the phone opens, when the call
+    // ends, and never shows when the server has turned it off.
+    name: 'call-pill', file: null, scratch: true, assert: true,
+    script: `${SETUP}
+      const send = (m) => new Promise((r) => { window.postMessage(m, '*'); setTimeout(r, 150); });
+      const pill = document.getElementById('callpill');
+      const up = () => pill.classList.contains('on');
+      const at = (state) => ({ action: 'call',
+        call: { id: 81, state, number: '555-0188', pill: true } });
+      try {
+        await send({ action: 'close' });
+        await send(at('out'));
+        if (!up()) throw new Error('no pill for a call ringing out with the phone put away');
+        if (!pill.textContent.includes('Mara Ortiz')) {
+          throw new Error('the pill does not name the contact: ' + pill.textContent);
+        }
+        await send(at('active'));
+        await new Promise((r) => setTimeout(r, 1100));
+        if (!/\\d:\\d\\d/.test(pill.textContent)) throw new Error('no running time: ' + pill.textContent);
+        document.getElementById('device').classList.remove('hidden');
+        renderCall();
+        if (up()) throw new Error('the pill stayed with the phone open');
+        await send({ action: 'close' });
+        if (!up()) throw new Error('the pill did not come back when the phone was put away');
+        await send({ action: 'call', call: null });
+        if (up()) throw new Error('the pill outlived the call');
+        await send({ action: 'call', call: { id: 82, state: 'active', number: '555-0188', pill: false } });
+        if (up()) throw new Error('a pill turned off in the config still showed');
+      } finally {
+        await send({ action: 'call', call: null });
+        document.getElementById('device').classList.remove('hidden');
+      }`,
+  },
 ];
 
 // ══════════════════════════════════════════════════════════════
@@ -2618,7 +2748,7 @@ async function main() {
   }
   const chrome = findChrome();
   if (!chrome) { console.error('no Chrome found. Set CHROME_PATH.'); process.exit(1); }
-  if (spawnSync('ffmpeg', ['-version'], { shell: true }).status !== 0) {
+  if (spawnSync('ffmpeg', ['-version'], { shell: SHELL }).status !== 0) {
     console.error('no ffmpeg on PATH.'); process.exit(1);
   }
 
@@ -2758,7 +2888,7 @@ async function main() {
         : `scale=${WIDE}:${TALL}:force_original_aspect_ratio=decrease:flags=lanczos,`
           + `pad=${WIDE}:${TALL}:(ow-iw)/2:(oh-ih)/2:color=0x0B0D12`;
       const enc = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', rawFile,
-                                       '-vf', vf, out], { shell: true });
+                                       '-vf', vf, out], { shell: SHELL });
       if (enc.status !== 0) { console.log(`  ${shot.name.padEnd(14)} ENCODE FAILED`); continue; }
       const kb = Math.round(fs.statSync(out).size / 1024);
       console.log(`  ${shot.name.padEnd(14)} ${shot.file.padEnd(28)} ${String(kb).padStart(4)} KB`);

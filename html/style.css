@@ -9547,6 +9547,23 @@ body.inframe.dark {
   background: rgba(120, 120, 128, .42);
 }
 
+/* Recents: save a caller who is not in the phone book yet. A button beside the row rather than
+   the row itself, because a tap on the row rings the number back. */
+.raddc {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--app-tint);
+  background: var(--app-fill);
+  transition: transform .12s ease;
+}
+.raddc svg { width: 19px; height: 19px; }
+.raddc:active { transform: scale(.92); }
+
 /* ── Message bubbles ───────────────────────────────────────────
    The received bubble is the grey every screenshot of Messages is recognised by.
    It was glass, which made it the one bubble in the thread whose colour depended
@@ -13950,6 +13967,7 @@ body.inframe.dark .uichip.negative { color: var(--fruitos-red); }
   background: rgba(20, 20, 24, .92);
   box-shadow: 0 8px 28px rgba(0, 0, 0, .34);
   color: #fff;
+  font-family: var(--fruitos-ui, system-ui, sans-serif);
   font-size: 13px;
   transform: translateX(-50%);
   /* The transform is doing the centring, so the entrance animates opacity only - animating
@@ -13973,6 +13991,62 @@ body.inframe.dark .uichip.negative { color: var(--fruitos-red); }
   50% { opacity: .35; transform: scale(.78); }
 }
 .vbtext { letter-spacing: .01em; }
+
+/* ══════════════════════════════════════════════════════════════
+   A CALL WITH THE PHONE PUT AWAY
+   ══════════════════════════════════════════════════════════════
+   The island's job when there is no handset on screen: who the call is with, how long it has
+   run, and the signal, which is what decides whether it breaks up. Small, at the bottom, and
+   it takes no clicks - the phone is shut, so the game has the mouse. */
+.callpill {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 119;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  max-width: 300px;
+  padding: 7px 15px 7px 7px;
+  border-radius: 999px;
+  background: rgba(12, 12, 14, .92);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .34);
+  color: #fff;
+  /* Outside the handset, so nothing above it sets the phone's type. */
+  font-family: var(--fruitos-ui, system-ui, sans-serif);
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: vb-in .22s ease;
+}
+.callpill.on { display: flex; }
+.cpicon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--fruitos-green);
+}
+.cpicon svg { width: 18px; height: 18px; }
+.cptext { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.25; }
+.cptext b {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cptext i { font-size: 12px; font-style: normal; font-variant-numeric: tabular-nums; opacity: .72; }
+.cpbars { display: flex; flex: none; align-items: flex-end; gap: 2px; height: 14px; }
+.cpbars i { width: 3px; border-radius: 1px; background: var(--fruitos-green); }
+.cpbars i:nth-child(1) { height: 5px; }
+.cpbars i:nth-child(2) { height: 7.5px; }
+.cpbars i:nth-child(3) { height: 10.5px; }
+.cpbars i:nth-child(4) { height: 14px; }
+.cpbars i.off { background: rgba(255, 255, 255, .24); }
 
 /* ── The outbox: written with no signal ────────────────────────
    Deliberately the same bubble with a mark on it rather than a different shape. It IS the

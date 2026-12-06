@@ -827,34 +827,106 @@ exports('ExportPhone', function(citizenid)
     return out
 end)
 
+--- The columns each exported table really has, as `{ [table] = { [column] = data type } }`.
+---
+--- Read from the database when an import runs rather than listed here: a migration that adds a
+--- column to one of these tables makes it importable the day it ships, and no backup can name a
+--- column its table does not have.
+local function importColumns()
+    local names, marks = {}, {}
+    for _, spec in pairs(EXPORT_TABLES) do
+        names[#names + 1] = spec.t
+        marks[#marks + 1] = '?'
+    end
+    local out = {}
+    local rows = MySQL.query.await(([[SELECT TABLE_NAME AS tbl, COLUMN_NAME AS col,
+        DATA_TYPE AS kind FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (%s)]])
+        :format(table.concat(marks, ',')), names)
+    for _, row in ipairs(rows or {}) do
+        out[row.tbl] = out[row.tbl] or {}
+        out[row.tbl][row.col] = tostring(row.kind):lower()
+    end
+    return out
+end
+
+-- oxmysql reads these back as epoch milliseconds, a number MySQL refuses as a date: bound as it
+-- comes, every note and every mail address in an export would fail to go back in.
+local DATE_TYPES = { timestamp = true, datetime = true, date = true }
+
 --- Write an exported phone back. `replace` clears the character's current rows first, so
 --- a restore does not double up. Rows are re-keyed to the target citizen id.
+---
+--- **All of it or none of it.** The whole backup is read before any statement is sent, a key
+--- reaches a statement only if its table really has that column, and the deletes and the
+--- inserts run in one transaction. Sent one by one, a restore that fails half way leaves the
+--- character with the rows `replace` has already deleted and none of the new ones.
 exports('ImportPhone', function(citizenid, data, replace)
     citizenid = tostring(citizenid or '')
     if citizenid == '' or type(data) ~= 'table' then return false, 'args' end
+    if data.version ~= nil and data.version ~= 1 then return false, 'version' end
 
-    for name, spec in pairs(EXPORT_TABLES) do
+    -- The shape first, with no SQL at all: a key that is not even a plain name is refused
+    -- before it can be looked up, let alone written into a statement.
+    for name in pairs(EXPORT_TABLES) do
         local rows = data[name]
-        if type(rows) == 'table' then
-            if replace then
-                MySQL.query.await(('DELETE FROM %s WHERE %s = ?'):format(spec.t, spec.key), { citizenid })
-            end
-            for _, row in ipairs(rows) do
-                row[spec.key] = citizenid
-                row.id = nil
-                local cols, marks, vals = {}, {}, {}
-                for col, value in pairs(row) do
-                    cols[#cols + 1] = '`' .. col .. '`'
-                    marks[#marks + 1] = '?'
-                    vals[#vals + 1] = value
-                end
-                if #cols > 0 then
-                    MySQL.insert.await(('INSERT INTO %s (%s) VALUES (%s)')
-                        :format(spec.t, table.concat(cols, ','), table.concat(marks, ',')), vals)
+        if rows ~= nil then
+            if type(rows) ~= 'table' then return false, 'data' end
+            -- A list and nothing else. An object here imports nothing, after `replace` has
+            -- emptied the table.
+            local count = 0
+            for _ in pairs(rows) do count = count + 1 end
+            for i = 1, count do
+                if type(rows[i]) ~= 'table' then return false, 'data' end
+                for col, value in pairs(rows[i]) do
+                    if type(col) ~= 'string' or not col:match('^[%a_][%w_]*$') then
+                        return false, 'column'
+                    end
+                    local kind = type(value)
+                    if kind ~= 'string' and kind ~= 'number' and kind ~= 'boolean' then
+                        return false, 'data'
+                    end
                 end
             end
         end
     end
+
+    local columns = importColumns()
+    local queries = {}
+    for name, spec in pairs(EXPORT_TABLES) do
+        local rows = data[name]
+        if rows ~= nil then
+            local known = columns[spec.t] or {}
+            if replace then
+                queries[#queries + 1] = {
+                    query = ('DELETE FROM %s WHERE %s = ?'):format(spec.t, spec.key),
+                    values = { citizenid },
+                }
+            end
+            for _, row in ipairs(rows) do
+                -- The backup's own id and owner stay behind: the table mints the id, and the
+                -- owner is whoever this is being written for.
+                local cols, marks, vals = { spec.key }, { '?' }, { citizenid }
+                for col, value in pairs(row) do
+                    if col ~= 'id' and col ~= spec.key then
+                        if not known[col] then return false, 'column' end
+                        cols[#cols + 1] = col
+                        marks[#marks + 1] = (type(value) == 'number' and DATE_TYPES[known[col]])
+                            and 'FROM_UNIXTIME(? / 1000)' or '?'
+                        if type(value) == 'boolean' then value = value and 1 or 0 end
+                        vals[#vals + 1] = value
+                    end
+                end
+                queries[#queries + 1] = {
+                    query = ('INSERT INTO %s (`%s`) VALUES (%s)')
+                        :format(spec.t, table.concat(cols, '`,`'), table.concat(marks, ',')),
+                    values = vals,
+                }
+            end
+        end
+    end
+    if #queries == 0 then return true end
+    if not MySQL.transaction.await(queries) then return false, 'sql' end
 
     -- **The rows above went in behind the KV cache**, which is only dropped when the player
     -- disconnects. Without this a connected character keeps reading their pre-import prefs -

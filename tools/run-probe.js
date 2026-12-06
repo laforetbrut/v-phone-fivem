@@ -120,6 +120,8 @@ class CDP {
   await cdp.evalRaw(fs.readFileSync(path.join(ROOT, 'tools', 'probe.js'), 'utf8'));
   const out = await cdp.evalRaw('vphoneProbe()');
   child.kill();
+  await sleep(500);
+  try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome still has it */ }
 
   const problems = (out && out.problems) || [];
   console.log(`${out.clean}/${out.apps} app(s) clean`);

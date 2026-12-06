@@ -294,6 +294,7 @@ local T = {
     ['ph.gar_open']    = 'Open',
     ['ph.gar_closed']  = 'Closed',
     ['ph.new_contact']  = 'New contact',
+    ['ph.add_contact']  = 'Add to contacts',
 
     -- ── Calls ──
     ['ph.incoming']     = 'Incoming call',

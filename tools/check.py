@@ -308,6 +308,12 @@ def _object_body(src, name):
     return ''
 
 
+def missing_sound_files(files, folder):
+    """Each name in SOUND_FILES, as `{kind: names}`, whose WAV is not in `folder`."""
+    return sorted('%s_%s.wav' % (kind, name) for kind, names in files.items() for name in names
+                  if not os.path.exists(os.path.join(folder, '%s_%s.wav' % (kind, name))))
+
+
 def check_sounds(report):
     app = read(os.path.join(ROOT, 'html', 'app.js'))
     tones = set(re.findall(r'(?m)^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:', _object_body(app, 'TONES')))
@@ -344,6 +350,10 @@ def check_sounds(report):
             ('ui sound', ui_calls, ui_tones | files.get('ui', set()))):
         for n in sorted(names - playable - {'none'}):
             problems.append('%s "%s" has no score and no file' % (label, n))
+    # A name in SOUND_FILES with nothing behind it is worse than one silent sound: the first file
+    # that fails to load hands every sound in the session over to the oscillators.
+    for name in missing_sound_files(files, os.path.join(ROOT, 'sounds')):
+        problems.append('SOUND_FILES names %s, which is not in sounds/' % name)
 
     report('sounds', '%d tone scores, %d interface scores' % (len(tones), len(ui_tones)), problems)
     return not problems
@@ -1027,6 +1037,11 @@ def selftest():
 
     hit = not _object_body('const OTHER = { a: 1 };', 'TONES')
     print('  sounds    ' + ('reads only the table it was asked for' if hit else 'FAILED'))
+    ok = ok and hit
+
+    hit = missing_sound_files({'ring': {'classic'}, 'call': {'nosuchtone'}},
+                              os.path.join(ROOT, 'sounds')) == ['call_nosuchtone.wav']
+    print('  files     ' + ('sees a sound file that is not there' if hit else 'FAILED'))
     ok = ok and hit
 
     # `0` is true in Lua, so this pattern is a bug wherever the page can send a zero.

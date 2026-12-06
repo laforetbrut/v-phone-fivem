@@ -39,6 +39,9 @@ const ROOT = path.dirname(__dirname);
 const PREVIEW = path.join(ROOT, 'preview', 'index.html');
 const OUT = path.join(ROOT, 'html', 'previews');
 const PORT = 9333;
+// ffmpeg through a shell on Windows only, where cmd is what finds an install that is a .cmd shim.
+// Anywhere else the shell is sh, which reads the filter graph's parentheses as its own syntax.
+const SHELL = process.platform === 'win32';
 
 const argv = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -79,7 +82,7 @@ function findChrome() {
 }
 
 function haveFfmpeg() {
-  return spawnSync('ffmpeg', ['-version'], { shell: true }).status === 0;
+  return spawnSync('ffmpeg', ['-version'], { shell: SHELL }).status === 0;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -272,7 +275,7 @@ function poster(id) {
     '-i', clip,
     '-vf', `select=eq(n\\,${Math.round(FRAMES * 0.55)})`,
     '-vframes', '1', '-q:v', '4', out,
-  ], { shell: true });
+  ], { shell: SHELL });
   return r.status === 0 ? 'previews/' + id + '.jpg' : '';
 }
 
@@ -423,7 +426,7 @@ async function main() {
         // player downloads and never sees.
         '-vf', `scale=${box.width}:${box.height}:flags=lanczos`,
         '-an', out,
-      ], { shell: true });
+      ], { shell: SHELL });
       if (enc.status !== 0) {
         skipped.push(id + ' (encode failed)');
         continue;

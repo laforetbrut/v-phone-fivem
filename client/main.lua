@@ -302,6 +302,15 @@ local function stopRinging()
     stopRingSound()
 end
 
+--- How loud the page plays the ringback while a call rings out, as a share of the player's phone
+--- volume. Carried on the call itself, so the handset and the payphone both have it. A config.lua
+--- from before the setting has no line for it, and that is not the operator turning it off.
+local function ringbackShare()
+    local share = (Config.Sounds or {}).ringback
+    if share == false then return 0 end
+    return math.max(0, math.min(1, tonumber(share) or 0.5))
+end
+
 local function syncPrefsCache(pf)
     if type(pf) ~= 'table' then return end
     prefsCache.dnd = pf.dnd == true
@@ -3535,6 +3544,8 @@ applyServerCall = function(nextCall, notifyUi)
             group = nextCall.group == true,
             roster = nextCall.members,
             canAdd = nextCall.canAdd == true,
+            ringback = ringbackShare(),
+            pill = (Config.Calls or {}).pill ~= false,
         }
         if call.state == 'active'
             and (not previous or previous.id ~= call.id or previous.state ~= 'active') then
@@ -3676,7 +3687,10 @@ RegisterNetEvent('v-phone:client:callOut', function(data)
              -- A call placed from a payphone belongs to the box, not to the handset in this
              -- player's pocket. The flag rides on the call so every handler below, and the
              -- pose code, can tell the two apart.
-             booth = data.booth == true }
+             booth = data.booth == true,
+             ringback = ringbackShare(),
+             -- Whether the page shows the call in a pill while the phone is put away.
+             pill = (Config.Calls or {}).pill ~= false }
     if call.booth then
         -- client/booth.lua draws it, and the phone stays where it is.
         TriggerEvent('v-phone:internal:boothCall', call)
@@ -3771,7 +3785,8 @@ RegisterNetEvent('v-phone:client:callActive', function(data)
              peer = tonumber(data.peer),
              peers = { tonumber(data.peer) },
              group = data.group == true,
-             members = call and call.members or nil }
+             members = call and call.members or nil,
+             pill = (Config.Calls or {}).pill ~= false }
     stopRinging()
     -- The audio is the same on a payphone: the same v-voice channel, joined the same way.
     -- Only the picture is different.

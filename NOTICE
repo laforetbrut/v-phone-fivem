@@ -27,7 +27,7 @@ THIRD-PARTY MATERIAL
 
 None. Every asset in this repository was made for it:
 
-  - The phone's twenty-four tones are generated, not sampled. Each melody is a
+  - The phone's twenty-five tones are generated, not sampled. Each melody is a
     table in a Python script in tools/, so the source of every note is in the
     repository.
   - The sixteen remaining sound files are voice recordings made by the author
@@ -76,7 +76,7 @@ MATERIEL TIERS
 
 Aucun. Chaque element de ce depot a ete fait pour lui :
 
-  - Les vingt-quatre tonalites du telephone sont generees, pas echantillonnees.
+  - Les vingt-cinq tonalites du telephone sont generees, pas echantillonnees.
     Chaque melodie est une table dans un script Python de tools/, donc la source
     de chaque note est dans le depot.
   - Les seize fichiers sonores restants sont des enregistrements vocaux realises

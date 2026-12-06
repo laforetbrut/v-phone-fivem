@@ -356,6 +356,31 @@ async function copyLink(cdp) {
 /// the kind of change that either works or silently stops emoji from being pickable at all. The
 /// second half of the check is the one that matters: the panel survives a repaint and the grid
 /// does not, so a listener bound to the wrong one would work exactly once.
+// The first glyph of the grid, measured once the panel has finished springing up. It slides in
+// over .42s, and later than that on a busy machine: measured mid-slide, the glyph is somewhere
+// else by the time the press arrives, and the press types a neighbour or nothing at all.
+const SETTLED_GLYPH = `
+  const panel = byId('emojipanel');
+  for (let i = 0; i < 60 && getComputedStyle(panel).transform !== 'none'; i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const b = document.querySelector('.emojigrid [data-e]');
+  if (!b) return null;
+  const r = b.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, glyph: b.dataset.e };
+`;
+
+/// What the probe's field holds once a press has had the time to land: waited for rather than
+/// read after a fixed pause, which a slow frame outlasts.
+async function typedInto(cdp, want) {
+  let val = '';
+  for (let i = 0; i < 20 && val !== want; i++) {
+    await sleep(100);
+    val = await cdp.eval("return (byId('probemsg') || {}).value || '';");
+  }
+  return val;
+}
+
 async function emojiPicker(cdp) {
   console.log('');
   console.log('the emoji picker');
@@ -368,18 +393,13 @@ async function emojiPicker(cdp) {
     // A field for the picker to type into, and the picker pointed at it.
     body('<input id="probemsg" type="text" value="">');
     emojiOpen('probemsg');
-    await new Promise((r) => setTimeout(r, 500));
-    const b = document.querySelector('.emojigrid [data-e]');
-    if (!b) return null;
-    const r = b.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, glyph: b.dataset.e };
+    ${SETTLED_GLYPH}
   `);
   check(!!first, 'the grid draws pickable glyphs', first ? first.glyph : 'none');
   if (!first) return;
 
   await cdp.press(first.x, first.y, 70);
-  await sleep(350);
-  let val = await cdp.eval("return (byId('probemsg') || {}).value || '';");
+  let val = await typedInto(cdp, first.glyph);
   check(val === first.glyph, 'pressing one types it', JSON.stringify(val));
 
   // Now change category, which repaints the grid, and pick again. A listener bound to the
@@ -391,17 +411,13 @@ async function emojiPicker(cdp) {
     tab.click();
     await new Promise((r) => setTimeout(r, 400));
     byId('probemsg').value = '';
-    const b = document.querySelector('.emojigrid [data-e]');
-    if (!b) return null;
-    const r = b.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, glyph: b.dataset.e };
+    ${SETTLED_GLYPH}
   `);
   check(!!second, 'another category draws its own glyphs', second ? second.glyph : 'none');
   if (!second) return;
 
   await cdp.press(second.x, second.y, 70);
-  await sleep(350);
-  val = await cdp.eval("return (byId('probemsg') || {}).value || '';");
+  val = await typedInto(cdp, second.glyph);
   check(val === second.glyph, 'and one from THAT grid still types',
     JSON.stringify(val) + ' wanted ' + JSON.stringify(second.glyph));
 
@@ -690,10 +706,14 @@ async function socialDelete(cdp) {
     console.error('no preview - run: python tools/make-preview.py --lang fr');
     process.exit(1);
   }
+  // A fresh profile every run. One fixed folder kept the page's localStorage from run to run -
+  // the emoji picker's recents among it, which decide the tab the picker opens on - so a run
+  // started from whatever the previous one had pressed.
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vphone-input-probe-'));
   const proc = spawn(chromePath(), [
     '--headless=new', `--remote-debugging-port=${PORT}`, '--window-size=900,900',
     '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--user-data-dir=' + path.join(os.tmpdir(), 'vphone-input-probe'),
+    '--user-data-dir=' + profile,
     'file:///' + PREVIEW.split(path.sep).join('/'),
   ], { stdio: 'ignore' });
 
@@ -726,6 +746,8 @@ async function socialDelete(cdp) {
   }
 
   proc.kill();
+  await sleep(500);
+  try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome still has it */ }
   console.log('');
   if (failures.length) {
     console.error(`${failures.length} check(s) failed:`);
